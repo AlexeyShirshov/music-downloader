@@ -2,8 +2,10 @@
 
 use std::path::Path;
 
-use anyhow::{anyhow, bail, Context, Result};
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use anyhow::{bail, Context, Result};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::Timestamp;
 use lofty::config::WriteOptions;
 use lofty::picture::{Picture, PictureType};
 use lofty::tag::{ItemKey, ItemValue, Tag, TagExt, TagItem, TagType};
@@ -28,10 +30,11 @@ fn release_date_parts(album: &Album) -> Result<(Option<String>, Option<String>)>
     let mut release_year = None;
 
     if let Some(release_date) = album.release_date.as_deref() {
-        let date = parse_release_datetime(release_date)
+        let timestamp = parse_release_datetime(release_date, &TimeZone::system())
             .with_context(|| format!("Не удалось разобрать дату релиза: {release_date}"))?;
+        let date = TimeZone::UTC.to_datetime(timestamp);
         release_year = Some(date.year().to_string());
-        iso_date = Some(date.format("%Y-%m-%d %H:%M:%S").to_string());
+        iso_date = Some(date.strftime("%Y-%m-%d %H:%M:%S").to_string());
     }
 
     if is_truthy(&album.year) {
@@ -41,22 +44,11 @@ fn release_date_parts(album: &Album) -> Result<(Option<String>, Option<String>)>
     Ok((iso_date, release_year))
 }
 
-fn parse_release_datetime(source: &str) -> Result<DateTime<Utc>> {
+fn parse_release_datetime(source: &str, local_zone: &TimeZone) -> Result<Timestamp> {
     let source = source.trim();
 
-    if let Ok(date) = DateTime::parse_from_rfc3339(source) {
-        return Ok(date.with_timezone(&Utc));
-    }
-
-    for format in [
-        "%Y-%m-%dT%H:%M:%S%.f%z",
-        "%Y-%m-%d %H:%M:%S%.f%z",
-        "%Y-%m-%dT%H:%M%z",
-        "%Y-%m-%d %H:%M%z",
-    ] {
-        if let Ok(date) = DateTime::parse_from_str(source, format) {
-            return Ok(date.with_timezone(&Utc));
-        }
+    if let Ok(timestamp) = source.parse::<Timestamp>() {
+        return Ok(timestamp);
     }
 
     for format in [
@@ -65,24 +57,24 @@ fn parse_release_datetime(source: &str) -> Result<DateTime<Utc>> {
         "%Y-%m-%dT%H:%M",
         "%Y-%m-%d %H:%M",
     ] {
-        if let Ok(date) = NaiveDateTime::parse_from_str(source, format) {
-            return local_to_utc(date);
+        if let Ok(date) = DateTime::strptime(format, source) {
+            return local_to_timestamp(date, local_zone);
         }
     }
 
-    if let Ok(date) = NaiveDate::parse_from_str(source, "%Y-%m-%d") {
-        return local_to_utc(date.and_hms_opt(0, 0, 0).unwrap_or_default());
+    if let Ok(date) = Date::strptime("%Y-%m-%d", source) {
+        return local_to_timestamp(date.at(0, 0, 0, 0), local_zone);
     }
 
     bail!("неподдерживаемый формат даты")
 }
 
-fn local_to_utc(date: NaiveDateTime) -> Result<DateTime<Utc>> {
-    Local
-        .from_local_datetime(&date)
-        .earliest()
-        .map(|date| date.with_timezone(&Utc))
-        .ok_or_else(|| anyhow!("дата не существует в локальном часовом поясе"))
+fn local_to_timestamp(date: DateTime, zone: &TimeZone) -> Result<Timestamp> {
+    let timestamp = zone.to_ambiguous_timestamp(date);
+    if matches!(timestamp.offset(), AmbiguousOffset::Gap { .. }) {
+        bail!("дата не существует в локальном часовом поясе");
+    }
+    Ok(timestamp.earlier()?)
 }
 
 fn tag_type_for(container: Container) -> TagType {
@@ -357,4 +349,46 @@ fn find_id3v2_padding(body: &[u8]) -> Option<usize> {
         offset += 10 + size;
     }
     Some(offset.min(body.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_dates_with_explicit_offsets_are_converted_to_utc() {
+        let zone = TimeZone::UTC;
+        for (source, expected) in [
+            (
+                " 2020-01-01T00:30:00.125+03:00 ",
+                "2019-12-31T21:30:00.125Z",
+            ),
+            ("2020-03-04 05:06+0300", "2020-03-04T02:06:00Z"),
+            ("2020-03-04T05:06:07Z", "2020-03-04T05:06:07Z"),
+        ] {
+            assert_eq!(
+                parse_release_datetime(source, &zone).unwrap().to_string(),
+                expected,
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn release_dates_without_offsets_use_local_time() {
+        let zone = TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+        for (source, expected) in [
+            ("2024-06-01", "2024-06-01T04:00:00Z"),
+            ("2024-06-01 02:03:04.5", "2024-06-01T06:03:04.5Z"),
+            ("2024-11-03T01:30", "2024-11-03T05:30:00Z"),
+        ] {
+            assert_eq!(
+                parse_release_datetime(source, &zone).unwrap().to_string(),
+                expected,
+                "{source}"
+            );
+        }
+        assert!(parse_release_datetime("2024-03-10T02:30", &zone).is_err());
+        assert!(parse_release_datetime("2024-02-30", &zone).is_err());
+    }
 }

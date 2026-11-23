@@ -3,8 +3,8 @@
 use aes::cipher::{KeyIvInit, StreamCipher};
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
-use chrono::Utc;
 use hmac::{Hmac, Mac};
+use jiff::Timestamp;
 use sha2::Sha256;
 
 use crate::client::{ApiError, ApiResult, Client};
@@ -114,7 +114,7 @@ fn hmac_sha256(key: &str, message: &str) -> Vec<u8> {
 
 /// Подпись для `get-file-info` (Android-ключ, как в Python-версии).
 pub fn file_info_sign(track_id: &str, quality: &str) -> (i64, String) {
-    let timestamp = Utc::now().timestamp();
+    let timestamp = Timestamp::now().as_second();
     (timestamp, file_info_sign_at(track_id, quality, timestamp))
 }
 
@@ -132,7 +132,7 @@ pub fn file_info_sign_at(track_id: &str, quality: &str, timestamp: i64) -> Strin
 
 /// Подпись для запроса текста песни.
 pub fn lyrics_sign(track_id: &str) -> (i64, String) {
-    let timestamp = Utc::now().timestamp();
+    let timestamp = Timestamp::now().as_second();
     (timestamp, lyrics_sign_at(track_id, timestamp))
 }
 
