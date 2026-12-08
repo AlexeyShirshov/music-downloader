@@ -85,9 +85,18 @@ jobs:
 
       - name: Commit and tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # PAT владельца: branch protection main требует PR + 2 approving
+          # reviews, а GITHUB_TOKEN (github-actions[bot]) не может их получить.
+          # Владелец — админ, а enforce_admins=false разрешает админам пушить
+          # напрямую. PAT хранится в secrets.RELEASE_PAT.
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
           TAG: ${{ steps.bump.outputs.tag }}
         run: |
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Не задан секрет RELEASE_PAT (PAT владельца с правом push в main)."
+            echo "::error::Создайте classic PAT (scope: repo) и добавьте в Settings → Secrets and variables → Actions."
+            exit 1
+          fi
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             echo "::error::Тег $TAG уже существует"
             exit 1
