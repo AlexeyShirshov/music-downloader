@@ -3,7 +3,7 @@
 use aes::cipher::{KeyIvInit, StreamCipher};
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use jiff::Timestamp;
 use sha2::Sha256;
 
@@ -150,15 +150,18 @@ pub fn decrypt_data(data: &[u8], key: &str) -> Result<Vec<u8>> {
 
     match key.len() {
         16 => {
-            let mut cipher = ctr::Ctr128BE::<aes::Aes128>::new(key.as_slice().into(), &iv.into());
+            let mut cipher = ctr::Ctr128BE::<aes::Aes128>::new_from_slices(&key, &iv)
+                .expect("длина ключа и IV уже проверена");
             cipher.apply_keystream(&mut buffer);
         }
         24 => {
-            let mut cipher = ctr::Ctr128BE::<aes::Aes192>::new(key.as_slice().into(), &iv.into());
+            let mut cipher = ctr::Ctr128BE::<aes::Aes192>::new_from_slices(&key, &iv)
+                .expect("длина ключа и IV уже проверена");
             cipher.apply_keystream(&mut buffer);
         }
         32 => {
-            let mut cipher = ctr::Ctr128BE::<aes::Aes256>::new(key.as_slice().into(), &iv.into());
+            let mut cipher = ctr::Ctr128BE::<aes::Aes256>::new_from_slices(&key, &iv)
+                .expect("длина ключа и IV уже проверена");
             cipher.apply_keystream(&mut buffer);
         }
         other => bail!("Неподдерживаемая длина ключа расшифровки: {other} байт"),
@@ -220,7 +223,7 @@ pub fn get_download_info(
 }
 
 pub fn download_track(client: &Client, info: &CustomDownloadInfo) -> ApiResult<Vec<u8>> {
-    let url = &info.urls[rand::random::<usize>() % info.urls.len()];
+    let url = &info.urls[rand::random_range(0..info.urls.len())];
     let data = client.fetch_bytes(url)?;
     match &info.decryption_key {
         Some(key) => decrypt_data(&data, key)

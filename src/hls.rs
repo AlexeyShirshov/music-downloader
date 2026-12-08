@@ -7,8 +7,7 @@
 
 use std::collections::HashMap;
 
-use aes::cipher::generic_array::GenericArray;
-use aes::cipher::{BlockDecrypt, KeyInit};
+use aes::cipher::{Block, BlockCipherDecrypt, KeyInit};
 use aes::Aes128;
 use anyhow::{bail, Context, Result};
 use url::Url;
@@ -298,13 +297,14 @@ fn decrypt_aes_128(key: &[u8], iv: &[u8; 16], data: &[u8]) -> Result<Vec<u8>> {
         bail!("Зашифрованный сегмент HLS имеет длину не кратную 16");
     }
 
-    let cipher = Aes128::new(GenericArray::from_slice(key));
+    let cipher = Aes128::new_from_slice(key).expect("длина ключа уже проверена выше");
     let mut output = data.to_vec();
     let mut previous = *iv;
     let (chunks, _) = output.as_chunks_mut::<16>();
     for chunk in chunks {
         let ciphertext = *chunk;
-        let mut block = GenericArray::from(ciphertext);
+        let mut block = Block::<Aes128>::default();
+        block[..].copy_from_slice(&ciphertext);
         cipher.decrypt_block(&mut block);
         for (index, byte) in chunk.iter_mut().enumerate() {
             *byte = block[index] ^ previous[index];

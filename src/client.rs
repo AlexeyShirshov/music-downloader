@@ -214,9 +214,9 @@ impl Client {
     pub fn request_device_code(&self) -> ApiResult<DeviceCode> {
         let url = format!("{}/device/code", YANDEX_OAUTH_BASE);
         let device_id: String = {
-            use rand::Rng;
-            rand::thread_rng()
-                .sample_iter(&rand::distributions::Alphanumeric)
+            use rand::RngExt;
+            rand::rng()
+                .sample_iter(rand::distr::Alphanumeric)
                 .take(10)
                 .map(char::from)
                 .collect()

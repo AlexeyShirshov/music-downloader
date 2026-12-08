@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
-use aes::cipher::generic_array::GenericArray;
-use aes::cipher::{BlockEncrypt, KeyInit};
+use aes::cipher::{Block, BlockCipherEncrypt, KeyInit};
 use aes::Aes128;
 use music_downloader::hls::{self, AudioKind, Piece};
 use url::Url;
@@ -14,14 +13,15 @@ fn encrypt(key: &[u8; 16], iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
     let padding = 16 - output.len() % 16;
     output.extend(std::iter::repeat_n(padding as u8, padding));
 
-    let cipher = Aes128::new(GenericArray::from_slice(key));
+    let cipher = Aes128::new_from_slice(key).expect("AES-128: ключ длиной 16 байт");
     let mut previous = *iv;
     let (chunks, _) = output.as_chunks_mut::<16>();
     for chunk in chunks {
         for (byte, prev) in chunk.iter_mut().zip(previous) {
             *byte ^= prev;
         }
-        let mut block = GenericArray::from(*chunk);
+        let mut block = Block::<Aes128>::default();
+        block.copy_from_slice(chunk);
         cipher.encrypt_block(&mut block);
         chunk.copy_from_slice(&block);
         previous = *chunk;

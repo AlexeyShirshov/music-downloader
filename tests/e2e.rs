@@ -354,7 +354,8 @@ fn album_download_end_to_end() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    // На Windows загрузчик печатает пути с '\' — нормализуем для кроссплатформенного сравнения.
+    let stdout = String::from_utf8_lossy(&output.stdout).replace('\\', "/");
     assert!(
         stdout.contains("Загружается") && stdout.contains("Album Artist/Album/1 - Song.mp3"),
         "{stdout}"
@@ -548,7 +549,8 @@ fn vk_track_download_end_to_end() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    // На Windows загрузчик печатает пути с '\' — нормализуем для кроссплатформенного сравнения.
+    let stdout = String::from_utf8_lossy(&output.stdout).replace('\\', "/");
     assert!(stdout.contains("VK Artist/VK Song.mp3"), "{stdout}");
 
     let file = dir.path().join("VK Artist/VK Song.mp3");
