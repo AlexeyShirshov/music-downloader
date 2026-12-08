@@ -8,11 +8,21 @@
 
 Не открывайте публичный issue: он сразу виден всем.
 
-Используйте приватный отчёт GitHub:
+Используйте приватный отчёт GitHub (vulnerability disclosure):
 <https://github.com/AlexeyShirshov/music-downloader/security/advisories/new>
 
 В отчёте укажите версию и платформу, шаги воспроизведения и возможные
-последствия. Ответ — в течение 7 дней, исправление — в ближайшем релизе.
+последствия.
+
+## Сроки раскрытия (disclosure timeline)
+
+- Ответ на отчёт — в течение 72 часов.
+- Исправление — в ближайшем релизе, ориентировочно 30 дней.
+- Публичное раскрытие (disclosure) — не ранее чем через 90 дней после
+  выхода исправления.
+
+Пошаговая инструкция приватного сообщения об уязвимости:
+<https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability>
 
 ## Токены
 
